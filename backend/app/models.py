@@ -21,7 +21,7 @@ class PPE_Detector:
 
         results = self.model(image_np, conf=self.conf_thresh)[0]
         detections = []
-        height, width, _ = image_np.shape[:2]
+        height, width = image_np.shape[:2]
 
         if results.boxes is not None:
             for box in results.boxes:
@@ -39,7 +39,7 @@ class PPE_Detector:
                     "label": label,
                 })
 
-            inference_time = time.time() - start_time
+        inference_time = time.time() - start_time
 
         return detections, {
             "inference_time": round(inference_time, 3),
@@ -65,6 +65,11 @@ class PPE_Detector:
             "safety_shoe": (128, 0, 128)
         }
 
+        # Calculate counts outside the loop
+        helmet_count = sum(1 for det in detections if det["label"] == "helmet")
+        no_helmet_count = sum(1 for det in detections if det["label"] == "no_helmet")
+        summary = f"Helmets: {helmet_count} | No Helmets: {no_helmet_count}"
+
         for detection in detections:
             x1, y1, x2, y2 = detection["xmin"], detection["ymin"], detection["xmax"], detection["ymax"]
             label = detection["label"]
@@ -72,11 +77,8 @@ class PPE_Detector:
             cv2.rectangle(annotated_frame, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
             cv2.putText(annotated_frame, label, (int(x1), int(y1) - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
 
-            helmet_count = sum(1 for det in detections if det["label"] == "helmet")
-            no_helmet_count = sum(1 for det in detections if det["label"] == "no_helmet")
-
-            summary = f"Helmets: {helmet_count} | No Helmets: {no_helmet_count}"
-            cv2.putText(annotated_frame, summary, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+        # Add summary text once, outside the loop
+        cv2.putText(annotated_frame, summary, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
 
         return Image.fromarray(annotated_frame)
     

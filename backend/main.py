@@ -3,10 +3,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse # ty
 from fastapi.middleware.cors import CORSMiddleware # type: ignore
 from fastapi.staticfiles import StaticFiles # type: ignore
 from pydantic import BaseModel # type: ignore
-import io
-import json
 from datetime import datetime
 from typing import List
+import io
+import json
 
 from app.models import PPE_Detector
 from app.utils import generate_pdf_report
@@ -40,8 +40,8 @@ async def detect_ppe(
     if file.content_type.split("/")[0] != "image":
         raise HTTPException(status_code=400, detail="Invalid file type. Please upload an image.")
 
-    if file.spool_max_size > settings.MAX_FILE_SIZE:
-        raise HTTPException(status_code=400, detail="File size exceeds the maximum limit.")
+    print("PPE Detection API called")
+    print(f"Received file: {file.filename}, Content-Type: {file.content_type}")
 
     try:
         content = await file.read()
@@ -51,7 +51,6 @@ async def detect_ppe(
         helmet_count = sum(1 for det in detections if det['label'] == 'helmet')
         no_helmet_count = sum(1 for det in detections if det['label'] == 'no_helmet')
 
-        # create analysis summary
         analysis = detector.create_analysis(detections)
 
         return {
@@ -67,18 +66,16 @@ async def detect_ppe(
             "timestamp": datetime.now().isoformat()
         }
     except Exception as e:
+        print(f"Detection error: {str(e)}")  # Added for debugging
         raise HTTPException(status_code=500, detail=f"Detection failed: {str(e)}")
 
 @app.post("/api/annotate")
 async def annotate_image(
     file: UploadFile = File(...),
 ):
-    if file.content_type.split("/")[0] != "image":
+    if not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Invalid file type. Please upload an image.")
-
-    if file.spool_max_size > settings.MAX_FILE_SIZE:
-        raise HTTPException(status_code=400, detail="File size exceeds the maximum limit.")
-
+    
     try:
         content = await file.read()
         image_bytes = io.BytesIO(content)
@@ -98,9 +95,6 @@ async def generate_report(
 ):
     if file.content_type.split("/")[0] != "image":
         raise HTTPException(status_code=400, detail="Invalid file type. Please upload an image.")
-
-    if file.spool_max_size > settings.MAX_FILE_SIZE:
-        raise HTTPException(status_code=400, detail="File size exceeds the maximum limit.")
 
     try:
         pdf_data = json.loads(data)
