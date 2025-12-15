@@ -5,7 +5,6 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const api = axios.create({
   baseURL: API_URL,
-  timeout: 3000,
 });
 
 interface pdfResult {
@@ -14,17 +13,43 @@ interface pdfResult {
   inspector: string;
 }
 
-export const detectPPE = async (file: File): Promise<DetectionResult> => {
+interface DetectionResultWithImage extends DetectionResult {
+  annotatedImageUrl: string;
+}
+
+export const detectPPE = async (
+  file: File
+): Promise<DetectionResultWithImage> => {
   const formData = new FormData();
   formData.append("file", file);
 
   try {
-    const response = await api.post<DetectionResult>("/api/detect", formData, {
+    const detectionResponse = await api.post<DetectionResult>(
+      "/api/detect",
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
+    );
+
+    const annotationResponse = await api.post("/api/annotate", formData, {
       headers: {
         "Content-Type": "multipart/form-data",
       },
+      responseType: "blob",
     });
-    return response.data;
+
+    const imageBlob = new Blob([annotationResponse.data], {
+      type: "image/jpeg",
+    });
+    const annotatedImageUrl = URL.createObjectURL(imageBlob);
+
+    return {
+      ...detectionResponse.data,
+      annotatedImageUrl,
+    };
   } catch (error) {
     if (axios.isAxiosError(error)) {
       throw new Error(
@@ -38,18 +63,18 @@ export const detectPPE = async (file: File): Promise<DetectionResult> => {
 };
 
 export const generatePdf = async (
-  imageFile: File,
-  pdfData: pdfResult
+  file: File,
+  data: pdfResult
 ): Promise<void> => {
   const formData = new FormData();
-  formData.append("image", imageFile);
+  formData.append("file", file);
   formData.append(
-    "pdf_data",
+    "data",
     JSON.stringify({
-      detections: pdfData.results.detections,
-      analysis: pdfData.results.analysis,
-      location: pdfData.location,
-      inspector: pdfData.inspector,
+      detections: data.results.detections,
+      analysis: data.results.analysis,
+      location: data.location,
+      inspector: data.inspector,
     })
   );
 
@@ -58,9 +83,12 @@ export const generatePdf = async (
       headers: {
         "Content-Type": "multipart/form-data",
       },
+      responseType: "blob",
     });
 
-    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const url = window.URL.createObjectURL(
+      new Blob([response.data], { type: "application/pdf" })
+    );
     const link = document.createElement("a");
     link.href = url;
     link.setAttribute("download", `ppe_report-${Date.now()}.pdf`);
