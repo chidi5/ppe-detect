@@ -14,11 +14,9 @@ export interface Analysis {
   recommendations: string[];
   violations: string[];
   reasoning: string[];
-  grouped_counts: {
-    persons: number;
-    helmets: number;
-    no_helmets: number;
-  };
+  persons: number;
+  helmets: number;
+  no_helmets: number;
   compliant: boolean;
 }
 
@@ -27,8 +25,8 @@ export interface DetectionResult {
   detections: Detection[];
   analysis: Analysis;
   counts: {
-    helmets: number;
-    no_helmets: number;
+    helmet: number;
+    no_helmet: number;
     total: number;
   };
   image_size: {
@@ -36,4 +34,5 @@ export interface DetectionResult {
     height: number;
   };
   timestamp: string;
+  annotatedImageUrl?: string;
 }

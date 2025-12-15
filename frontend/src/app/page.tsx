@@ -1,18 +1,26 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   AlertTriangle,
+  BarChart3,
   Camera,
+  CheckCircle,
   FileText,
   Loader2,
   MapPin,
   Shield,
-  TrendingUp,
   Upload,
   User,
   X,
+  XCircle,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { detectPPE, generatePdf } from "./services/api";
 import { DetectionResult } from "./types";
 
@@ -25,40 +33,25 @@ export default function Home() {
   const [location, setLocation] = useState("");
   const [inspector, setInspector] = useState("");
   const [error, setError] = useState("");
+  const [showAnnotated, setShowAnnotated] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      processFile(file);
-    }
-  };
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+      if (results?.annotatedImageUrl)
+        URL.revokeObjectURL(results.annotatedImageUrl);
+    };
+  }, [preview, results]);
 
   const processFile = (file: File) => {
+    if (preview) URL.revokeObjectURL(preview);
     setSelectedFile(file);
     setPreview(URL.createObjectURL(file));
     setResults(null);
     setError("");
-  };
-
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith("image/")) {
-      processFile(file);
-    }
+    setShowAnnotated(true);
   };
 
   const handleDetect = async () => {
@@ -68,9 +61,8 @@ export default function Home() {
     try {
       const data = await detectPPE(selectedFile);
       setResults(data);
-      console.log("Detection Results:", data);
+      setShowAnnotated(true);
     } catch (err) {
-      console.error(err);
       setError("Detection failed. Please try again.");
     } finally {
       setIsLoading(false);
@@ -80,13 +72,8 @@ export default function Home() {
   const handleGeneratePdf = async () => {
     if (!selectedFile || !results) return;
     setIsLoading(true);
-    setError("");
     try {
-      await generatePdf(selectedFile, {
-        results,
-        location,
-        inspector,
-      });
+      await generatePdf(selectedFile, { results, location, inspector });
     } catch (err) {
       setError("PDF generation failed. Please try again.");
     } finally {
@@ -95,385 +82,468 @@ export default function Home() {
   };
 
   const clearImage = () => {
+    if (preview) URL.revokeObjectURL(preview);
+    if (results?.annotatedImageUrl)
+      URL.revokeObjectURL(results.annotatedImageUrl);
     setSelectedFile(null);
     setPreview(null);
     setResults(null);
     setError("");
   };
 
-  const getRiskColor = (level: string) => {
-    switch (level) {
-      case "LOW":
-        return "text-green-600";
-      case "MEDIUM":
-        return "text-yellow-600";
-      case "HIGH":
-        return "text-red-600";
-      default:
-        return "text-gray-600";
-    }
-  };
-
-  const getRiskIcon = (level: string) => {
-    switch (level) {
-      case "LOW":
-        return <Shield className="w-12 h-12 text-green-500" />;
-      case "MEDIUM":
-        return <AlertTriangle className="w-12 h-12 text-yellow-500" />;
-      case "HIGH":
-        return <AlertTriangle className="w-12 h-12 text-red-500" />;
-      default:
-        return <Shield className="w-12 h-12 text-gray-400" />;
-    }
-  };
-
   const complianceRate = results
-    ? Math.round((results.counts.helmets / results.counts.total) * 100)
+    ? Math.round(
+        (results.counts.helmet /
+          (results.counts.helmet + results.counts.no_helmet)) *
+          100
+      ) || 0
     : 0;
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
-        <div className="bg-white rounded-none shadow-xs p-6 md:p-8 mb-8 border border-gray-100">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-4">
-              <div className="bg-linear-to-br from-blue-600 to-indigo-600 p-4 rounded-xl shadow-lg">
-                <Shield className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl md:text-3xl font-bold bg-linear-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                  PPE Safety Detector
-                </h1>
-                <p className="text-gray-600 mt-1">
-                  AI-powered workplace safety compliance system
-                </p>
-              </div>
+      <div className="max-w-7xl mx-auto">
+        {/* Modern Header */}
+        <div className="mb-8">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="bg-linear-to-br from-blue-500 to-blue-600 p-2 rounded-lg">
+              <Shield className="w-6 h-6 text-white" />
             </div>
-            <div className="flex items-center gap-2 bg-blue-50 px-4 py-2 rounded-lg">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span className="text-sm font-medium text-blue-700">
-                System Active
-              </span>
-            </div>
+            <h1 className="text-3xl font-bold text-gray-900">
+              SafetyVision AI
+            </h1>
           </div>
+          <p className="text-gray-600">
+            AI-powered workplace safety compliance detection
+          </p>
         </div>
 
-        {/* Error Alert */}
         {error && (
-          <div className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 mb-6 shadow-md animate-[slideDown_0.3s_ease-out]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 text-red-700">
-                <AlertTriangle className="w-5 h-5 shrink-0" />
-                <span className="font-medium">{error}</span>
-              </div>
-              <button
+          <Alert className="mb-6 border-red-200 bg-red-50 rounded-xl shadow-sm">
+            <AlertTriangle className="h-4 w-4 text-red-600" />
+            <AlertDescription className="flex items-center justify-between">
+              <span className="text-red-700">{error}</span>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setError("")}
-                className="text-red-400 hover:text-red-600"
+                className="h-8 w-8 p-0 hover:bg-red-100"
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
+                <X className="h-4 w-4" />
+              </Button>
+            </AlertDescription>
+          </Alert>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Left - Upload Section */}
-          <div className="space-y-6">
-            <div className="bg-white rounded-none shadow-xs p-6 border border-gray-100">
-              <h2 className="text-2xl font-bold mb-6 text-gray-800 flex items-center gap-2">
-                <Camera className="w-6 h-6 text-blue-600" />
-                Image Upload
-              </h2>
-
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                className={`relative border-2 border-dashed p-8 text-center cursor-pointer transition-all duration-300 ${
-                  isDragging
-                    ? "border-blue-500 bg-blue-50 scale-105"
-                    : "border-gray-300 hover:border-blue-400 hover:bg-gray-50"
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileSelect}
-                  className="hidden"
-                />
-
-                {preview ? (
-                  <div className="relative group">
-                    <img
-                      src={preview}
-                      alt="Preview"
-                      className="max-h-80 mx-auto rounded-md shadow-xs transition-transform group-hover:scale-105"
-                    />
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearImage();
-                      }}
-                      className="absolute top-2 right-2 bg-red-500 text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                    <div className="absolute inset-0 bg-black/10  group-hover:bg-opacity-10 transition-all rounded-lg flex items-center justify-center">
-                      <span className="text-white font-medium opacity-0 group-hover:opacity-100">
-                        Click to change
-                      </span>
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Left Column - Upload & Controls */}
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="border-0 shadow-sm bg-white rounded-xl">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                  <div className="bg-blue-50 p-2 rounded-lg">
+                    <Camera className="w-5 h-5 text-blue-600" />
+                  </div>
+                  Image Analysis
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    const file = e.dataTransfer.files?.[0];
+                    if (file?.type.startsWith("image/")) processFile(file);
+                  }}
+                  className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all duration-200 ${
+                    isDragging
+                      ? "border-blue-400 bg-blue-50"
+                      : "border-gray-200 hover:border-blue-300 hover:bg-gray-50"
+                  } ${preview ? "p-2" : "p-6"}`}
+                >
+                  <Input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) =>
+                      e.target.files?.[0] && processFile(e.target.files[0])
+                    }
+                    className="hidden"
+                  />
+                  {preview ? (
+                    <div className="relative group">
+                      <div className="relative w-full h-64 md:h-80 overflow-hidden rounded-lg bg-gray-100">
+                        <Image
+                          src={preview}
+                          alt="Preview"
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                        />
+                      </div>
+                      <Button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clearImage();
+                        }}
+                        variant="destructive"
+                        size="sm"
+                        className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity shadow-md"
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
                     </div>
-                  </div>
-                ) : (
-                  <div
-                    className={`transition-transform ${
-                      isDragging ? "scale-110" : ""
-                    }`}
-                  >
-                    <div className="w-20 h-20 mx-auto bg-linear-to-br from-blue-100 to-indigo-100 rounded-full flex items-center justify-center mb-4">
-                      <Upload className="w-10 h-10 text-blue-600" />
+                  ) : (
+                    <div className="py-8">
+                      <div className="w-20 h-20 mx-auto bg-linear-to-br from-blue-50 to-blue-100 rounded-full flex items-center justify-center mb-4">
+                        <Upload className="w-8 h-8 text-blue-500" />
+                      </div>
+                      <p className="text-lg font-medium text-gray-800 mb-2">
+                        Drag & drop or click to upload
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        Supports JPG, PNG, WebP • Max 10MB
+                      </p>
+                      <Button className="mt-4 bg-linear-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 border-0 shadow-sm">
+                        Browse Files
+                      </Button>
                     </div>
-                    <p className="text-gray-700 font-semibold text-lg">
-                      {isDragging
-                        ? "Drop image here"
-                        : "Click to upload or drag & drop"}
-                    </p>
-                    <p className="text-sm text-gray-500 mt-2">
-                      Supports JPG, PNG, WebP (Max 10MB)
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Metadata Inputs */}
-              <div className="mt-6 space-y-4">
-                <div className="group">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Location
-                  </label>
-                  <div className="flex items-center gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-200 transition-all">
-                    <MapPin className="w-5 h-5 text-gray-400 group-focus-within:text-blue-600" />
-                    <input
-                      type="text"
-                      placeholder="e.g., Construction Site A, Floor 3"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="flex-1 bg-transparent outline-none text-gray-700 placeholder-gray-400"
-                    />
-                  </div>
+                  )}
                 </div>
 
-                <div className="group">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Inspector Name
-                  </label>
-                  <div className="flex items-center gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-200 transition-all">
-                    <User className="w-5 h-5 text-gray-400 group-focus-within:text-blue-600" />
-                    <input
-                      type="text"
+                {/* Inspection Details - Modern Flat Form */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700 flex items-center gap-2">
+                      <MapPin className="w-4 h-4" />
+                      Inspection Location
+                    </label>
+                    <Input
+                      placeholder="e.g., Construction Site A"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      className="rounded-none"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700 flex items-center gap-2">
+                      <User className="w-4 h-4" />
+                      Inspector
+                    </label>
+                    <Input
                       placeholder="e.g., John Smith"
                       value={inspector}
                       onChange={(e) => setInspector(e.target.value)}
-                      className="flex-1 bg-transparent outline-none text-gray-700 placeholder-gray-400"
+                      className="rounded-none"
                     />
                   </div>
                 </div>
-              </div>
 
-              {/* Analyze Button */}
-              <button
-                onClick={handleDetect}
-                disabled={!selectedFile || isLoading}
-                className="w-full mt-6 bg-linear-to-r from-blue-600 to-indigo-600 text-white py-4 rounded-xl font-semibold hover:from-blue-700 hover:to-indigo-700 disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-6 h-6 animate-spin" />
-                    <span>Analyzing Image...</span>
-                  </>
-                ) : (
-                  <>
-                    <Shield className="w-6 h-6" />
-                    <span>Detect PPE Compliance</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+                <Button
+                  onClick={handleDetect}
+                  disabled={!selectedFile || isLoading}
+                  className="w-full bg-linear-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white border-0 shadow-sm h-12 rounded-lg font-medium"
+                >
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                      Analyzing Safety Compliance...
+                    </>
+                  ) : (
+                    <>
+                      <Shield className="w-5 h-5 mr-2" />
+                      Analyze PPE Compliance
+                    </>
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
 
-          {/* Right - Results Section */}
-          <div className="space-y-6">
-            {results ? (
-              <div className="animate-[fadeIn_0.5s_ease-out]">
-                {/* Risk Assessment Card */}
-                <div className="bg-white rounded-none shadow-xs p-6 border border-gray-100 mb-6">
-                  <h2 className="text-2xl font-bold mb-6 text-gray-800 flex items-center gap-2">
-                    <TrendingUp className="w-6 h-6 text-blue-600" />
-                    Safety Assessment
-                  </h2>
-
-                  <div
-                    className={`bg-linear-to-r ${getRiskColor(
-                      results.analysis.risk_level
-                    )} text-white p-6 rounded-none mb-6 shadow-lg`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <p className="text-sm font-medium opacity-90 mb-1">
-                          RISK LEVEL
-                        </p>
-                        <p className="text-3xl font-bold mb-2">
-                          {results.analysis.risk_level}
-                        </p>
-                        <p className="text-sm opacity-95">
-                          {results.analysis.summary}
-                        </p>
+            {/* Detection Results - Annotated Image */}
+            {results?.annotatedImageUrl && (
+              <Card className="border-0 shadow-sm bg-white rounded-xl">
+                <CardHeader className="pb-4">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                      <div className="bg-green-50 p-2 rounded-lg">
+                        <BarChart3 className="w-5 h-5 text-green-600" />
                       </div>
-                      <div className="ml-4">
-                        {getRiskIcon(results.analysis.risk_level)}
-                      </div>
-                    </div>
+                      Detection Visualization
+                    </CardTitle>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowAnnotated(!showAnnotated)}
+                      className="text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg"
+                    >
+                      {showAnnotated ? "Hide" : "Show"} Annotations
+                    </Button>
                   </div>
-
-                  {/* Stats Grid */}
-                  <div className="grid grid-cols-3 gap-4 mb-6">
-                    <div className="bg-linear-to-br from-blue-50 to-blue-100 p-5 rounded-xl border border-blue-200 text-center transform transition-transform hover:scale-105">
-                      <p className="text-3xl font-bold text-blue-700 mb-1">
-                        {results.counts.helmets}
-                      </p>
-                      <p className="text-xs font-medium text-blue-600 uppercase">
-                        With Helmet
-                      </p>
-                    </div>
-                    <div className="bg-linear-to-br from-red-50 to-red-100 p-5 rounded-xl border border-red-200 text-center transform transition-transform hover:scale-105">
-                      <p className="text-3xl font-bold text-red-700 mb-1">
-                        {results.counts.no_helmets}
-                      </p>
-                      <p className="text-xs font-medium text-red-600 uppercase">
-                        Without Helmet
-                      </p>
-                    </div>
-                    <div className="bg-linear-to-br from-gray-50 to-gray-100 p-5 rounded-xl border border-gray-200 text-center transform transition-transform hover:scale-105">
-                      <p className="text-3xl font-bold text-gray-700 mb-1">
-                        {results.counts.total}
-                      </p>
-                      <p className="text-xs font-medium text-gray-600 uppercase">
-                        Total Workers
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Compliance Progress */}
-                  <div className="mb-6">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-gray-700">
-                        Compliance Rate
-                      </span>
-                      <span className="text-2xl font-bold text-gray-800">
-                        {complianceRate}%
-                      </span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-1000 ease-out ${
-                          complianceRate >= 90
-                            ? "bg-linear-to-r from-green-500 to-green-600"
-                            : complianceRate >= 70
-                            ? "bg-linear-to-r from-yellow-500 to-orange-500"
-                            : "bg-linear-to-r from-red-500 to-red-600"
-                        }`}
-                        style={{ width: `${complianceRate}%` }}
+                </CardHeader>
+                {showAnnotated && (
+                  <CardContent>
+                    <div className="relative w-full h-64 md:h-80 overflow-hidden rounded-lg bg-gray-100">
+                      <Image
+                        src={results.annotatedImageUrl}
+                        alt="Annotated detection results"
+                        fill
+                        className="object-cover"
+                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       />
                     </div>
-                  </div>
+                  </CardContent>
+                )}
+              </Card>
+            )}
+          </div>
 
-                  {/* Compliance Badge */}
-                  <div
-                    className={`flex items-center justify-between p-4 rounded-none ${
-                      results.analysis.compliant
-                        ? "bg-green-50 border border-green-200"
-                        : "bg-red-50 border border-red-200"
-                    }`}
-                  >
-                    <span className="font-medium text-gray-700">
-                      Overall Status
-                    </span>
-                    <span
-                      className={`px-4 py-2 rounded-lg font-bold text-sm ${
-                        results.analysis.compliant
-                          ? "bg-green-500 text-white"
-                          : "bg-red-500 text-white"
+          {/* Right Column - Results Dashboard */}
+          <div className="space-y-6 lg:col-span-2">
+            {results ? (
+              <>
+                {/* Risk Assessment Card */}
+                <Card className="border-0 shadow-sm bg-white rounded-xl">
+                  <CardHeader className="pb-4">
+                    <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                      <div className="bg-linear-to-br from-red-50 to-red-100 p-2 rounded-lg">
+                        <AlertTriangle className="w-5 h-5 text-red-600" />
+                      </div>
+                      Risk Assessment
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div
+                      className={`p-5 rounded-xl border-2 ${
+                        results.analysis.risk_level === "HIGH"
+                          ? "border-red-200 bg-red-50"
+                          : results.analysis.risk_level === "MEDIUM"
+                          ? "border-yellow-200 bg-yellow-50"
+                          : "border-green-200 bg-green-50"
                       }`}
                     >
-                      {results.analysis.compliant
-                        ? "✓ COMPLIANT"
-                        : "✗ NON-COMPLIANT"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Recommendations */}
-                {results.analysis.recommendations.length > 0 && (
-                  <div className="bg-white rounded-2xl shadow-xl p-6 border border-gray-100 mb-6">
-                    <h3 className="text-xl font-bold mb-4 text-gray-800 flex items-center gap-2">
-                      <AlertTriangle className="w-5 h-5 text-orange-500" />
-                      Action Items
-                    </h3>
-                    <ul className="space-y-3">
-                      {results.analysis.recommendations.map((rec, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-3 p-3 bg-orange-50 rounded-lg border border-orange-100 hover:bg-orange-100 transition-colors"
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-medium text-gray-600">
+                          RISK LEVEL
+                        </span>
+                        <Badge
+                          className={`rounded-full px-3 py-1 font-semibold ${
+                            results.analysis.risk_level === "HIGH"
+                              ? "bg-red-500 text-white"
+                              : results.analysis.risk_level === "MEDIUM"
+                              ? "bg-yellow-500 text-white"
+                              : "bg-green-500 text-white"
+                          }`}
                         >
-                          <span className="shrink-0 w-6 h-6 bg-orange-500 text-white rounded-full flex items-center justify-center text-sm font-bold">
-                            {idx + 1}
-                          </span>
-                          <span className="text-gray-700 leading-relaxed">
-                            {rec}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                          {results.analysis.risk_level}
+                        </Badge>
+                      </div>
+                      <p className="text-gray-700">
+                        {results.analysis.summary}
+                      </p>
+                    </div>
+
+                    {/* Quick Stats */}
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="bg-blue-50 p-4 rounded-xl text-center border border-blue-100">
+                        <p className="text-2xl font-bold text-blue-700">
+                          {results.counts.helmet}
+                        </p>
+                        <p className="text-xs text-blue-600 mt-1 font-medium">
+                          With Helmet
+                        </p>
+                      </div>
+                      <div className="bg-red-50 p-4 rounded-xl text-center border border-red-100">
+                        <p className="text-2xl font-bold text-red-700">
+                          {results.counts.no_helmet}
+                        </p>
+                        <p className="text-xs text-red-600 mt-1 font-medium">
+                          Without Helmet
+                        </p>
+                      </div>
+                      <div className="bg-gray-50 p-4 rounded-xl text-center border border-gray-100">
+                        <p className="text-2xl font-bold text-gray-700">
+                          {results.analysis.persons}
+                        </p>
+                        <p className="text-xs text-gray-600 mt-1 font-medium">
+                          Total Detected
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Compliance Progress */}
+                    <div className="space-y-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm font-medium text-gray-700">
+                          Safety Compliance
+                        </span>
+                        <span className="text-xl font-bold text-gray-900">
+                          {complianceRate}%
+                        </span>
+                      </div>
+                      <div
+                        className={`h-3 rounded-full overflow-hidden ${
+                          complianceRate >= 80
+                            ? "bg-green-100"
+                            : complianceRate >= 50
+                            ? "bg-yellow-100"
+                            : "bg-red-100"
+                        }`}
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            complianceRate >= 80
+                              ? "bg-green-500"
+                              : complianceRate >= 50
+                              ? "bg-yellow-500"
+                              : "bg-red-500"
+                          }`}
+                          style={{ width: `${complianceRate}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-sm text-gray-500">
+                        <span>Low Risk</span>
+                        <span>High Risk</span>
+                      </div>
+                    </div>
+
+                    {/* Status Badge */}
+                    <div
+                      className={`flex items-center justify-between p-4 rounded-xl border ${
+                        results.analysis.compliant
+                          ? "border-green-200 bg-green-50"
+                          : "border-red-200 bg-red-50"
+                      }`}
+                    >
+                      <div>
+                        <p className="font-medium text-gray-900">
+                          Overall Status
+                        </p>
+                        <p className="text-sm text-gray-600 mt-1">
+                          {results.analysis.compliant
+                            ? "Meeting safety standards"
+                            : "Safety standards not met"}
+                        </p>
+                      </div>
+                      <Badge
+                        className={`rounded-full px-3 py-1 ${
+                          results.analysis.compliant
+                            ? "bg-green-100 text-green-800 border-green-200"
+                            : "bg-red-100 text-red-800 border-red-200"
+                        }`}
+                      >
+                        {results.analysis.compliant ? (
+                          <>
+                            <CheckCircle className="w-4 h-4 mr-1" /> COMPLIANT
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-4 h-4 mr-1" /> VIOLATION
+                          </>
+                        )}
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Recommendations Card */}
+                {results.analysis.recommendations?.length > 0 && (
+                  <Card className="border-0 shadow-sm bg-white rounded-xl">
+                    <CardHeader className="pb-4">
+                      <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                        <div className="bg-orange-50 p-2 rounded-lg">
+                          <AlertTriangle className="w-5 h-5 text-orange-500" />
+                        </div>
+                        Action Required
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {results.analysis.recommendations.map((rec, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-3 p-3 bg-orange-50 border border-orange-100 rounded-lg"
+                          >
+                            <div className="flex-shrink-0 w-6 h-6 bg-orange-500 text-white rounded-md flex items-center justify-center text-sm font-bold">
+                              {idx + 1}
+                            </div>
+                            <span className="text-sm text-gray-700">{rec}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
                 )}
 
-                {/* PDF Button */}
-                <button
-                  onClick={handleGeneratePdf}
-                  className="w-full bg-linear-to-r from-green-600 to-emerald-600 text-white py-4 rounded-xl font-semibold hover:from-green-700 hover:to-emerald-700 transition-all duration-300 flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-                >
-                  <FileText className="w-6 h-6" />
-                  <span>Generate PDF Report</span>
-                </button>
-              </div>
-            ) : (
-              <div className="bg-white rounded-none shadow-xs p-12 text-center border border-gray-100">
-                <div className="w-24 h-24 mx-auto bg-linear-to-br from-gray-100 to-gray-200 rounded-full flex items-center justify-center mb-6">
-                  <Shield className="w-12 h-12 text-gray-400" />
+                {/* Report Actions */}
+                <div className="space-y-3">
+                  <Button
+                    onClick={handleGeneratePdf}
+                    disabled={isLoading}
+                    className="w-full bg-linear-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white border-0 h-12 rounded-md font-medium"
+                  >
+                    <FileText className="w-5 h-5 mr-2" />
+                    Generate Safety Report
+                  </Button>
                 </div>
-                <h3 className="text-2xl font-bold text-gray-700 mb-3">
-                  Ready for Analysis
-                </h3>
-                <p className="text-gray-500 max-w-sm mx-auto">
-                  Upload an image and click "Detect PPE Compliance" to begin
-                  your safety inspection
-                </p>
-              </div>
+              </>
+            ) : (
+              <Card className="border-0 shadow-sm bg-white rounded-xl">
+                <CardContent className="flex flex-col items-center justify-center py-12 px-4 text-center">
+                  <div className="w-16 h-16 mx-auto bg-linear-to-br from-gray-50 to-gray-100 rounded-full flex items-center justify-center mb-4">
+                    <Shield className="w-8 h-8 text-gray-400" />
+                  </div>
+                  <h3 className="text-lg font-bold text-gray-900 mb-2">
+                    Ready for Analysis
+                  </h3>
+                  <p className="text-gray-500 text-sm">
+                    Upload an image to begin safety inspection and compliance
+                    analysis
+                  </p>
+                  <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-100 w-full">
+                    <p className="text-sm text-blue-700 font-medium mb-1">
+                      Tip:
+                    </p>
+                    <p className="text-xs text-blue-600">
+                      Ensure clear visibility of workers for accurate PPE
+                      detection
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
             )}
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="mt-12 text-center">
-          <div className="inline-flex items-center gap-2 bg-white px-6 py-3 rounded-full shadow-md border border-gray-100">
-            <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-            <span className="text-sm font-medium text-gray-600">
-              PPE Safety Detector v2.0 • AI-Powered Safety Compliance
-            </span>
+        {results && (
+          <div className="mt-8 pt-6 border-t border-gray-200">
+            <div className="flex items-center justify-between text-sm text-gray-500">
+              <div className="flex items-center gap-4">
+                <span>Analysis ID: #{Date.now().toString().slice(-6)}</span>
+                <span>•</span>
+                <span>
+                  Processed:{" "}
+                  {new Date().toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                <span>AI Model: Active</span>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
